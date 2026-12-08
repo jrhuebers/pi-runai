@@ -184,7 +184,12 @@ export default function runai(pi: ExtensionAPI, options: { capture?: LogCapture 
     let upgraded = false;
     for (const job of jobs.values()) {
       upgraded = ensureLog(job) || upgraded;
-      if (terminal(job.lastState)) emitFinished(job);
+      if (terminal(job.lastState)) {
+        // A recorded failure has already been reported. Reload/tree navigation
+        // must not retry it and steer the agent again; explicit deletion retries.
+        if (job.logCaptureStatus === "error") finalAttempted.add(job.id);
+        emitFinished(job);
+      }
     }
     if (upgraded) persist();
     timer = setInterval(() => { void poll(); }, interval);
@@ -325,10 +330,9 @@ export default function runai(pi: ExtensionAPI, options: { capture?: LogCapture 
     parameters: Type.Object({ job_id: jobSchema, reason: Type.String({ minLength: 1 }), confirm: Type.Boolean({ description: "Must be true after obtaining user approval to delete this specific job." }),
       allow_log_loss: Type.Optional(Type.Boolean({ description: "Explicit user approval to delete even if a final log snapshot cannot be saved. Default false." })),
     }),
-    async execute(_id, params, signal, _onUpdate, ctx) {
+    async execute(_id, params, signal) {
       if (!params.confirm || !params.reason.trim()) throw new Error("Deletion requires confirmation and a reason.");
       const job = await tracked(params.job_id, signal);
-      if (ctx.hasUI && !(await ctx.ui.confirm("Delete Run:ai job?", `${job.id}\n${params.reason}\nContainer-local files and logs will be removed.\n${params.allow_log_loss ? "WARNING: deletion is allowed even if a final log snapshot cannot be saved." : "A final log snapshot must be saved before deletion."}`))) throw new Error("Deletion declined.");
       const saved = await captureFinal(job);
       if (signal?.aborted || jobs.get(job.id) !== job) throw new Error("Deletion aborted before contacting Run:ai.");
       if (!saved && !params.allow_log_loss) {

@@ -22,7 +22,7 @@ Run `/reload` in an existing Pi session. Authentication and cluster/project conf
 | `runai_logs` | Fetch and save recent logs, or read the retained local log; default 100 lines, maximum 2,000 |
 | `runai_cancel` | Delete one tracked job after approval, with a reason and `confirm: true` |
 
-Job IDs are `cluster/project/name`, not numeric scheduler IDs. All job commands pass an explicit project. A changed cluster context prevents logs/deletion of jobs belonging to another cluster. Cancellation also requests a confirmation dialog when Pi has a UI. In non-UI mode the caller must obtain approval before setting `confirm: true`.
+Job IDs are `cluster/project/name`, not numeric scheduler IDs. All job commands pass an explicit project. A changed cluster context prevents logs/deletion of jobs belonging to another cluster. Cancellation does not open a confirmation dialog. In all modes the caller must obtain approval before setting `confirm: true`.
 
 Example `runai_submit` arguments (replace placeholders using your site's image, PVC, UID/GID, and container paths):
 

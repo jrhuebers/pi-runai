@@ -128,6 +128,47 @@ test("submit, tracking, bounded logs, duplicate protection and explicit cancella
     assert(!h.commands.some(args => args.includes("--all")));
   } finally { h.stop(); }
 });
+test("approved cancellation never prompts even when a UI is available", async () => {
+  const h = harness();
+  try {
+    await h.start();
+    await h.call("runai_submit", { name: "job", image: "ubuntu" });
+    h.ctx.hasUI = true;
+    Object.assign(h.ctx, { ui: { confirm: async () => { assert.fail("Cancellation must not open a dialog"); } } });
+    await h.call("runai_cancel", { job_id: "cluster-a/lab-user/job", reason: "obsolete", confirm: true });
+    assert.equal(h.rows.has("job"), false);
+    assert(h.captures.includes("finish:cluster-a/lab-user/job"));
+    assert.equal(h.entries.at(-1).data.jobs[0].lastState, "CANCELLED");
+  } finally { h.stop(); }
+});
+
+test("reload and tree restore do not retry reported terminal capture failures; explicit deletion retries", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const h = harness();
+  try {
+    await h.start();
+    await h.call("runai_submit", { name: "job", image: "ubuntu" });
+    h.setCaptureError(true);
+    h.rows.set("job", "Succeeded");
+    t.mock.timers.tick(pollInterval());
+    await settled();
+    assert.equal(h.entries.at(-1).data.jobs[0].logCaptureStatus, "error");
+    const attempts = h.captures.length;
+    const messages = h.messages.length;
+    await h.start();
+    await settled();
+    await h.handlers.get("session_tree")?.({}, h.ctx);
+    t.mock.timers.tick(pollInterval());
+    await settled();
+    assert.equal(h.captures.length, attempts);
+    assert.equal(h.messages.length, messages);
+    h.setCaptureError(false);
+    await h.call("runai_cancel", { job_id: "cluster-a/lab-user/job", reason: "cleanup", confirm: true });
+    assert.equal(h.captures.length, attempts + 1);
+    assert.equal(h.entries.at(-1).data.jobs[0].logCaptureStatus, "saved");
+  } finally { h.stop(); }
+});
+
 test("running notifications are steered immediately, not flushed during settlement", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const h = harness();
